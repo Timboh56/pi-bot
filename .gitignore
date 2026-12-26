@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+robot-env/
+yolo-env/
+venv/
+
+# YOLO models (downloaded/converted automatically on first run)
+*.pt
+*_ncnn_model/
+
+# Photos and test output
+*.jpg
+*.png
+!docs/**/*.jpg
+!docs/**/*.png
+
+# Secrets - never commit these
+.env
+*.key
+
+# Mac
+.DS_Store
