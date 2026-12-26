@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Robot</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+  body { background:#111; color:#eee; font-family:sans-serif; text-align:center;
+         margin:0; padding:16px; user-select:none; -webkit-user-select:none; }
+  img { max-width:100%; border-radius:8px; display:block; margin:0 auto; }
+  .pad { display:grid; grid-template-columns:repeat(3, 80px); grid-template-rows:repeat(2, 80px);
+          gap:10px; justify-content:center; margin:18px auto; }
+  .pad button { font-size:34px; border:none; border-radius:14px; background:#2a2a2a; color:#eee;
+                 cursor:pointer; touch-action:none; -webkit-tap-highlight-color:transparent; }
+  .pad button.active { background:#2f8cff; color:#fff; }
+  #up { grid-column:2; grid-row:1; }  #left { grid-column:1; grid-row:2; }
+  #down { grid-column:2; grid-row:2; } #right { grid-column:3; grid-row:2; }
+  .hint { color:#888; font-size:14px; }
+  .speed { display:flex; align-items:center; justify-content:center; gap:12px;
+           margin:0 auto 12px; font-size:15px; }
+  .speed input { width:220px; accent-color:#2f8cff; }
+  .speed output { min-width:3.2em; text-align:left; font-variant-numeric:tabular-nums; }
+  #claude { max-width:640px; margin:18px auto 0; padding:14px 16px; background:#1c1c1c;
+             border-radius:10px; text-align:left; line-height:1.45; }
+  #claude .label { color:#2f8cff; font-weight:bold; font-size:14px; margin-bottom:6px; }
+  #claude .when { color:#777; font-size:12px; margin-top:8px; }
+  #claude .top { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .switch { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; color:#aaa; }
+  .switch input { display:none; }
+  .slider { width:44px; height:24px; background:#444; border-radius:12px; position:relative; transition:.2s; }
+  .slider::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px;
+                   background:#fff; border-radius:50%; transition:.2s; }
+  .switch input:checked + .slider { background:#2f8cff; }
+  .switch input:checked + .slider::after { left:23px; }
+  #claude.off #answer { color:#777; }
+</style></head>
+<body>
+  <h2>🤖 Robot</h2>
+  <img src="stream.mjpg" width="{{width}}" height="{{height}}">
+  <div class="pad">
+    <button id="up"    data-cmd="forward"  aria-label="Forward">▲</button>
+    <button id="left"  data-cmd="left"     aria-label="Rotate counter-clockwise">◀</button>
+    <button id="down"  data-cmd="backward" aria-label="Backward">▼</button>
+    <button id="right" data-cmd="right"    aria-label="Rotate clockwise">▶</button>
+  </div>
+  <div class="speed">
+    <label for="speed">Drive speed</label>
+    <input type="range" id="speed" min="0" max="1" step="0.05" value="{{drive_speed}}">
+    <output id="speedval">{{drive_speed}}</output>
+  </div>
+  <div class="hint">Hold an arrow key or button to move. Let go to stop.</div>
+  <div id="claude" class="off">
+    <div class="top">
+      <div class="label">🧠 Claude: "{{prompt}}"</div>
+      <label class="switch"><span id="state">Off</span>
+        <input type="checkbox" id="toggle"><span class="slider"></span></label>
+    </div>
+    <div id="answer">Switch on to have Claude describe what the robot sees every {{ask_every}} seconds.</div>
+    <div class="when" id="when"></div>
+  </div>
+<script>
+  const KEYS = {ArrowUp:'forward', ArrowDown:'backward', ArrowLeft:'left', ArrowRight:'right'};
+  let current = null, timer = null;
+
+  function send(cmd) { fetch('/cmd/' + cmd, {cache:'no-store'}).catch(() => {}); }
+  function highlight() {
+    document.querySelectorAll('.pad button').forEach(b =>
+      b.classList.toggle('active', b.dataset.cmd === current));
+  }
+  function start(cmd) {
+    if (current === cmd) return;
+    current = cmd; send(cmd); highlight();
+    clearInterval(timer);
+    timer = setInterval(() => send(cmd), 150);   // keep-alive while held
+  }
+  function stop() {
+    if (!current) return;
+    current = null; clearInterval(timer); send('stop'); highlight();
+  }
+
+  document.addEventListener('keydown', e => {
+    const cmd = KEYS[e.key]; if (!cmd) return;
+    e.preventDefault(); start(cmd);
+  });
+  document.addEventListener('keyup', e => {
+    const cmd = KEYS[e.key]; if (!cmd) return;
+    e.preventDefault(); if (current === cmd) stop();
+  });
+
+  document.querySelectorAll('.pad button').forEach(b => {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); start(b.dataset.cmd); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+
+  // Poll for Claude's latest answer
+  async function refreshAnswer() {
+    try {
+      const r = await fetch('/caption', {cache:'no-store'});
+      const d = await r.json();
+      if (d.text) document.getElementById('answer').textContent = d.text;
+      document.getElementById('when').textContent =
+        (d.time ? 'Updated ' + Math.round(Date.now()/1000 - d.time) + 's ago' : '') +
+        (d.enabled ? '' : (d.time ? ' · paused' : ''));
+      showState(d.enabled);
+      if (d.speed !== undefined && !draggingSpeed) {
+        speed.value = d.speed; speedval.textContent = Number(d.speed).toFixed(2);
+      }
+    } catch (e) {}
+  }
+  setInterval(refreshAnswer, 2000);
+
+  // Drive speed slider
+  const speed = document.getElementById('speed');
+  const speedval = document.getElementById('speedval');
+  let speedTimer = null, draggingSpeed = false;
+  speed.addEventListener('input', () => {
+    draggingSpeed = true;
+    speedval.textContent = Number(speed.value).toFixed(2);
+    clearTimeout(speedTimer);                       // send at most ~10 times/second
+    speedTimer = setTimeout(() => fetch('/speed/' + speed.value, {cache:'no-store'}).catch(() => {}), 100);
+  });
+  speed.addEventListener('change', () => { draggingSpeed = false; speed.blur(); });
+
+  // On/off switch for sending photos to Claude
+  const toggle = document.getElementById('toggle');
+  function showState(on) {
+    toggle.checked = on;
+    document.getElementById('state').textContent = on ? 'On' : 'Off';
+    document.getElementById('claude').classList.toggle('off', !on);
+  }
+  toggle.addEventListener('change', () => {
+    showState(toggle.checked);
+    fetch('/claude/' + (toggle.checked ? 'on' : 'off'), {cache:'no-store'})
+      .then(refreshAnswer).catch(() => {});
+  });
+
+  window.addEventListener('blur', stop);
+  refreshAnswer();   // first update once everything above is set up
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+</script>
+</body></html>
