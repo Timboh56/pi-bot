@@ -150,6 +150,30 @@ Restart `stream.py` after changing a setting in a `.py` file.
 
 ---
 
+## BNO085 note: use software I2C
+
+The Pi's built-in I2C hardware mishandles the BNO085's "clock stretching", which
+shows up as `RuntimeError: ('Was not able to enable feature', ...)` even when
+`i2cdetect` shows `4a`. A software I2C bus fixes it.
+
+- **Test bench (bare Pi, B+ or Zero):** a separate bus 3 on pins 16 (SDA,
+  GPIO 23) and 18 (SCL, GPIO 24). Add to `/boot/firmware/config.txt`, then reboot:
+  ```
+  dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=23,i2c_gpio_scl=24,i2c_gpio_delay_us=2
+  ```
+  `pip install adafruit-extended-bus`, check with `i2cdetect -y 3`, and use
+  `I2C_BUS = 3` in `imu_test.py`. Confirmed working.
+- **Rover (Motor HAT covers the pins):** run the main bus 1 in software on
+  pins 3 and 5, so the Qwiic SHIM chain and the HAT both use it (not yet tested):
+  ```
+  dtparam=i2c_arm=off
+  dtoverlay=i2c-gpio,bus=1,i2c_gpio_sda=2,i2c_gpio_scl=3,i2c_gpio_delay_us=2
+  ```
+  Remove any `dtparam=i2c_arm=on` line, reboot, check `i2cdetect -y 1` shows
+  `60`, `70` and `4a`, and set `I2C_BUS = 1`.
+
+---
+
 ## Safety notes
 
 - Keep the motor (AA) and Pi (USB) power supplies separate.
