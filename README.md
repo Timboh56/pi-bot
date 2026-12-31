@@ -1,5 +1,11 @@
 # 🤖 Claude-powered Raspberry Pi rover
 
+<p align="center">
+  <img src="docs/robot.png" width="500" alt="3D render of the robot: a rounded cream shell with a screen window and three round openings on the front, side vents, and black wheels">
+  <br>
+  <em>Render of shell design B, from the 3D models in <a href="stl/">stl/</a>. Colors are illustrative.</em>
+</p>
+
 A small two-wheeled robot built on a Raspberry Pi. You drive it from a web page
 on your phone or computer with live camera video, and it can ask Claude what it
 sees. A Raspberry Pi 5 can also run YOLO object detection on the robot's video.
