@@ -69,6 +69,9 @@ All the I2C devices share one Qwiic chain: SHIM → IMU → distance sensor → 
 | `agent.py` | Robot | Autonomous mode: Claude drives the robot to do a task. |
 | `display.py` | Robot | OLED screen support (eyes, status, captions). *Not wired in yet.* |
 | `detect_server.py` | Pi 5 | YOLO detection on the robot's stream, with its own web page. |
+| `lib/` | Robot / test bench | Classes for the distance sensor, IMU and servos. Not used by `robot_hw.py` yet. |
+| `bench/` | Test bench | Live hardware checks for each device (see below). |
+| `tests/` | Any computer | Unit tests for `lib/`, using fake hardware. |
 
 ---
 
@@ -131,6 +134,21 @@ python detect_server.py
 Open **http://<pi5-name>.local:8001** while `stream.py` runs on the robot. The
 first run downloads and converts the model, which takes a few minutes.
 
+### Test the sensors and servos
+On the Pi, from the repo's main folder. The wiring is at the top of each file.
+```bash
+pip install adafruit-circuitpython-bno08x adafruit-circuitpython-vl53l1x adafruit-extended-bus
+python -m bench.imu
+python -m bench.distance
+python -m bench.servo
+```
+
+### Run the unit tests
+No robot or extra packages needed:
+```bash
+python3 -m unittest
+```
+
 ---
 
 ## Calibration and settings
@@ -162,7 +180,7 @@ shows up as `RuntimeError: ('Was not able to enable feature', ...)` even when
   dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=23,i2c_gpio_scl=24,i2c_gpio_delay_us=2
   ```
   `pip install adafruit-extended-bus`, check with `i2cdetect -y 3`, and use
-  `I2C_BUS = 3` in `imu_test.py`. Confirmed working.
+  `I2C_BUS = 3` in `bench/imu.py`. Confirmed working.
 - **Rover (Motor HAT covers the pins):** run the main bus 1 in software on
   pins 3 and 5, so the Qwiic SHIM chain and the HAT both use it (not yet tested):
   ```
